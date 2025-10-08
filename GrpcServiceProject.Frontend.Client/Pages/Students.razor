@@ -1,0 +1,96 @@
+﻿@page "/students"
+@using Grpc.Core
+@inject StudentService.StudentServiceClient StudentClient;
+
+<h3>Students</h3>
+
+<button class="btn btn-primary">Load Students</button>
+
+@if (isLoading)
+{
+    <p><em>Loading...</em></p>
+}
+else if (students.Count == 0)
+{
+    <p><em>No students found</em></p>
+}
+else
+{
+    <ul>
+        @foreach (var student in students)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span>@student.FullName (@student.Faculty, Course: @student.Course)</span>
+                <button class="btn btn-sm btn-danger" @onclick="() => DeleteStudent(student.Id)">Delete</button>
+            </li>
+        }
+    </ul>
+}
+
+<hr />
+
+<h4>Add Students</h4>
+
+<div class="mb-2">
+    <input class="form-control mb-1" @bind="newStudent.FullName" placeholder="Full Name" />
+    <input class="form-control mb-1" @bind="newStudent.Faculty" placeholder="Faculty" />
+    <input class="form-control mb-1" @bind="newStudent.Specialty" placeholder="Specialty" />
+    <input class="form-control mb-1" @bind="newStudent.Group" placeholder="Group" />
+    <input class="form-control mb-1" type="number" @bind="newStudent.Course" placeholder="Course" />
+</div>
+
+<button class="btn btn-success" @onclick="CreateStudent">Add Student</button>
+
+@code {
+    private List<StudentResponse> students = new();
+    private CreateStudentRequest newStudent = new();
+    private bool isLoading = false;
+
+    private async Task LoadStudents()
+    {
+        isLoading = true;
+
+        try
+        {
+            using var call = StudentClient.GetStudentsStream(new GetStudentsStreamRequest());
+
+            await foreach (var student in call.ResponseStream.ReadAllAsync())
+            {
+                students.Add(student);
+                StateHasChanged();
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+
+
+    }
+
+    private async Task CreateStudent()
+    {
+        if (string.IsNullOrEmpty(newStudent.FullName)) return;
+
+        var response = await StudentClient.CreateStudentAsync(newStudent);
+
+        students.Add(response);
+
+        newStudent = new();
+    }
+
+    private async Task DeleteStudent(int id)
+    {
+        var response = await StudentClient.DeleteStudentAsync(new DeleteStudentRequest { Id = id });
+
+        if (response.Success)
+        {
+            var st = students.FirstOrDefault(st => st.Id == id);
+
+            if (st is not null)
+            {
+                students.Remove(st);
+            }
+        }
+    }
+}
